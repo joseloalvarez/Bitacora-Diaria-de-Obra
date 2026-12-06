@@ -1,11 +1,394 @@
 <!doctype html>
-<html lang="es">
-  <head>
-    <meta charset="utf-8">
-    <title>Bitácora diaria de obra</title>
-  </head>
-  <body>
-    <h1>Bitácora diaria de obra</h1>
-    <p>Registro de actividades y fotografías de campo.</p>
-  </body>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bitácora diaria de obra</title>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #eef2f3;
+      color: #203332;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main { max-width: 860px; margin: auto; padding: 24px 16px 60px; }
+    header { border-bottom: 3px solid #167062; margin-bottom: 20px; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 8px 0 14px; }
+    h2 { font-size: 1.25rem; margin: 0 0 16px; }
+    section {
+      background: white;
+      border: 1px solid #cedad7;
+      border-radius: 12px;
+      margin: 16px 0;
+      padding: 20px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    label { display: grid; gap: 5px; font-weight: 600; }
+    input, textarea, select, button { font: inherit; }
+    input, textarea, select {
+      width: 100%;
+      min-width: 0;
+      padding: 9px;
+      color: inherit;
+      background: white;
+      border: 1px solid #879d98;
+      border-radius: 6px;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    .campo { margin-top: 14px; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    button {
+      border: 1px solid #176457;
+      border-radius: 7px;
+      padding: 9px 14px;
+      background: white;
+      color: #145a4f;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .principal { background: #145f53; color: white; }
+    .quitar { color: #8a3630; border-color: #cdb7b5; }
+    figure { margin: 16px 0; }
+    figure img {
+      display: block;
+      max-width: 100%;
+      max-height: 320px;
+      margin: 0 auto 8px;
+    }
+    .nota { font-size: .92rem; color: #48605b; }
+    #informe { display: none; }
+    @media (max-width: 600px) {
+      .grid { grid-template-columns: 1fr; }
+      section { padding: 15px; }
+    }
+    @page { margin: 16mm; }
+    @media print {
+      body { background: white; color: black; font-size: 11pt; }
+      main { max-width: none; padding: 0; }
+      #editor { display: none; }
+      #informe { display: block; }
+      #informe h1 { font-size: 21pt; }
+      #informe h2 { margin-top: 20px; border-bottom: 1px solid #aaa; }
+      #informe p, #informe figcaption { white-space: pre-wrap; overflow-wrap: anywhere; }
+      #informe figure { break-inside: avoid; }
+      #informe img { max-height: 85mm; }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <div id="editor">
+      <header><h1>Bitácora diaria de obra</h1></header>
+
+      <section>
+        <h2>Datos de la jornada</h2>
+        <div class="grid">
+          <label>Proyecto
+            <input id="proyecto" placeholder="Nombre del proyecto">
+          </label>
+          <label>Fecha
+            <input id="fecha" type="date">
+          </label>
+          <label>Responsable
+            <input id="responsable" placeholder="Nombre y apellido">
+          </label>
+          <label>Frente de obra
+            <input id="frente" placeholder="Ej. Cimentación, bloque A">
+          </label>
+        </div>
+      </section>
+
+      <div id="actividades"></div>
+      <button id="agregar" type="button">+ Agregar actividad</button>
+
+      <section>
+        <h2>Guardar o continuar la bitácora</h2>
+        <p class="nota">Antes de cerrar la página, descarga el editable.
+          Incluye los datos y las fotos. Puedes abrirlo después desde otro equipo.</p>
+        <div class="acciones">
+          <button id="guardar" class="principal">Descargar editable</button>
+          <button id="abrir">Abrir editable</button>
+          <button id="pdf">Exportar PDF</button>
+        </div>
+        <input id="archivo" type="file" accept=".json,application/json" hidden>
+        <p id="estado" role="status" class="nota"></p>
+      </section>
+    </div>
+
+    <article id="informe"></article>
+  </main>
+
+  <template id="plantilla">
+    <section class="actividad">
+      <h2></h2>
+      <label>Actividad ejecutada
+        <textarea class="descripcion" placeholder="Describe el trabajo realizado"></textarea>
+      </label>
+
+      <div class="grid campo">
+        <label>Ubicación
+          <input class="ubicacion" placeholder="Ej. Eje B, zapata Z-03">
+        </label>
+        <label>Cantidad ejecutada
+          <input class="cantidad" type="number" min="0" step="any" inputmode="decimal">
+        </label>
+        <label>Unidad
+          <input class="unidad" list="unidades" placeholder="Ej. m³">
+        </label>
+      </div>
+
+      <div class="fotos"></div>
+      <label class="campo">Adjuntar fotografías
+        <input class="adjuntar" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+      </label>
+      <div class="acciones">
+        <button class="quitar eliminar" type="button">Quitar actividad</button>
+      </div>
+    </section>
+  </template>
+
+  <datalist id="unidades">
+    <option value="m"><option value="m²"><option value="m³">
+    <option value="kg"><option value="t"><option value="und"><option value="h">
+  </datalist>
+
+  <script>
+    const porId = id => document.getElementById(id);
+    const campos = ["proyecto", "fecha", "responsable", "frente"];
+    const detalles = ["descripcion", "ubicacion", "cantidad", "unidad"];
+    const contenedor = porId("actividades");
+    const estado = porId("estado");
+    let cargas = 0;
+    let hayCambios = false;
+
+    function texto(padre, etiqueta, contenido) {
+      const elemento = document.createElement(etiqueta);
+      elemento.textContent = contenido;
+      padre.append(elemento);
+      return elemento;
+    }
+
+    function numerar() {
+      [...contenedor.children].forEach((actividad, indice) => {
+        actividad.querySelector("h2").textContent = `Actividad ${indice + 1}`;
+      });
+    }
+
+    function agregarFoto(actividad, foto) {
+      const figura = document.createElement("figure");
+      const imagen = new Image();
+      imagen.src = foto.imagen;
+      imagen.alt = "Fotografía de la actividad";
+      figura.append(imagen);
+
+      const etiqueta = texto(figura, "label", "Pie de foto");
+      const pie = document.createElement("input");
+      pie.value = foto.pie;
+      pie.placeholder = "¿Qué muestra la fotografía?";
+      etiqueta.append(pie);
+
+      const quitar = texto(figura, "button", "Quitar foto");
+      quitar.className = "quitar campo";
+      quitar.onclick = () => {
+        figura.remove();
+        hayCambios = true;
+      };
+      actividad.querySelector(".fotos").append(figura);
+    }
+
+    // Reduce el tamaño de las fotos para que el editable sea más liviano.
+    async function prepararFoto(archivo) {
+      const url = URL.createObjectURL(archivo);
+      try {
+        const imagen = new Image();
+        imagen.src = url;
+        await imagen.decode();
+        const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height));
+        const lienzo = document.createElement("canvas");
+        lienzo.width = Math.max(1, Math.round(imagen.width * escala));
+        lienzo.height = Math.max(1, Math.round(imagen.height * escala));
+        const dibujo = lienzo.getContext("2d");
+        dibujo.fillStyle = "white";
+        dibujo.fillRect(0, 0, lienzo.width, lienzo.height);
+        dibujo.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        return lienzo.toDataURL("image/jpeg", 0.85);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function agregarActividad(datos = {}) {
+      const actividad = porId("plantilla").content.firstElementChild.cloneNode(true);
+      for (const campo of detalles) {
+        actividad.querySelector("." + campo).value = datos[campo] ?? "";
+      }
+      for (const foto of datos.fotos ?? []) agregarFoto(actividad, foto);
+
+      actividad.querySelector(".eliminar").onclick = () => {
+        if (!confirm("¿Quitar esta actividad y sus fotos?")) return;
+        actividad.remove();
+        numerar();
+        hayCambios = true;
+      };
+
+      const adjuntar = actividad.querySelector(".adjuntar");
+      adjuntar.onchange = async () => {
+        const archivos = [...adjuntar.files];
+        adjuntar.disabled = true;
+        cargas++;
+        let fallos = 0;
+        try {
+          for (const archivo of archivos) {
+            try {
+              const imagen = await prepararFoto(archivo);
+              agregarFoto(actividad, { imagen, pie: "" });
+              hayCambios = true;
+            } catch {
+              fallos++;
+            }
+          }
+          estado.textContent = fallos
+            ? `Fotos sin cargar: ${fallos}. Prueba con imágenes JPG, PNG o WebP.`
+            : "Fotografías listas.";
+        } finally {
+          cargas--;
+          adjuntar.value = "";
+          adjuntar.disabled = false;
+        }
+      };
+
+      contenedor.append(actividad);
+      numerar();
+      return actividad;
+    }
+
+    function leerFormulario() {
+      const datos = { version: 1, actividades: [] };
+      for (const campo of campos) datos[campo] = porId(campo).value;
+      for (const actividad of contenedor.children) {
+        const fila = {};
+        for (const campo of detalles) {
+          fila[campo] = actividad.querySelector("." + campo).value;
+        }
+        fila.fotos = [...actividad.querySelectorAll("figure")].map(figura => ({
+          imagen: figura.querySelector("img").src,
+          pie: figura.querySelector("input").value
+        }));
+        datos.actividades.push(fila);
+      }
+      return datos;
+    }
+
+    function listo() {
+      if (!cargas) return true;
+      estado.textContent = "Espera a que terminen de cargar las fotos.";
+      return false;
+    }
+
+    porId("agregar").onclick = () => {
+      const actividad = agregarActividad();
+      hayCambios = true;
+      actividad.querySelector(".descripcion").focus();
+    };
+
+    porId("guardar").onclick = () => {
+      if (!listo()) return;
+      const datos = leerFormulario();
+      const archivo = new Blob([JSON.stringify(datos)], { type: "application/json" });
+      const url = URL.createObjectURL(archivo);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `Bitacora-${datos.fecha || "sin-fecha"}.json`;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      hayCambios = false;
+      estado.textContent = "Guarda el archivo .json para continuar esta bitácora.";
+    };
+
+    function esBitacora(datos) {
+      return datos?.version === 1
+        && campos.every(campo => typeof datos[campo] === "string")
+        && Array.isArray(datos.actividades)
+        && datos.actividades.every(a => a
+          && detalles.every(campo => typeof a[campo] === "string")
+          && Array.isArray(a.fotos)
+          && a.fotos.every(f => f && typeof f.pie === "string"
+            && typeof f.imagen === "string"
+            && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f.imagen)));
+    }
+
+    porId("abrir").onclick = () => {
+      if (listo()) porId("archivo").click();
+    };
+
+    porId("archivo").onchange = async event => {
+      const archivo = event.target.files[0];
+      if (!archivo) return;
+      try {
+        const datos = JSON.parse(await archivo.text());
+        if (!esBitacora(datos)) throw new Error();
+        if (hayCambios && !confirm("¿Reemplazar los cambios actuales con el editable?")) return;
+        for (const campo of campos) porId(campo).value = datos[campo];
+        contenedor.replaceChildren();
+        datos.actividades.forEach(agregarActividad);
+        hayCambios = false;
+        estado.textContent = "Bitácora abierta. Ya puedes editarla.";
+      } catch {
+        estado.textContent = "Selecciona un archivo .json descargado desde esta bitácora.";
+      } finally {
+        event.target.value = "";
+      }
+    };
+
+    function prepararInforme() {
+      const datos = leerFormulario();
+      const informe = porId("informe");
+      informe.replaceChildren();
+      texto(informe, "h1", "Bitácora diaria de obra");
+      for (const [campo, nombre] of Object.entries({
+        proyecto: "Proyecto", fecha: "Fecha", responsable: "Responsable", frente: "Frente de obra"
+      })) {
+        texto(informe, "p", `${nombre}: ${datos[campo] || "—"}`);
+      }
+      for (const [indice, actividad] of datos.actividades.entries()) {
+        texto(informe, "h2", `Actividad ${indice + 1}`);
+        texto(informe, "p", actividad.descripcion);
+        if (actividad.ubicacion) texto(informe, "p", `Ubicación: ${actividad.ubicacion}`);
+        if (actividad.cantidad) {
+          texto(informe, "p", `Cantidad ejecutada: ${actividad.cantidad} ${actividad.unidad}`);
+        }
+        for (const foto of actividad.fotos) {
+          const figura = document.createElement("figure");
+          const imagen = new Image();
+          imagen.src = foto.imagen;
+          imagen.alt = foto.pie || "Fotografía de obra";
+          figura.append(imagen);
+          if (foto.pie) texto(figura, "figcaption", foto.pie);
+          informe.append(figura);
+        }
+      }
+    }
+
+    porId("pdf").onclick = async () => {
+      if (!listo()) return;
+      prepararInforme();
+      try {
+        await Promise.all([...porId("informe").images || []].map(img => img.decode()));
+        await Promise.all([...porId("informe").querySelectorAll("img")].map(img => img.decode()));
+        window.print();
+      } catch {
+        estado.textContent = "Revisa las fotografías antes de exportar el informe.";
+      }
+    };
+
+    porId("editor").addEventListener("input", () => { hayCambios = true; });
+    const hoy = new Date();
+    hoy.setMinutes(hoy.getMinutes() - hoy.getTimezoneOffset());
+    porId("fecha").value = hoy.toISOString().slice(0, 10);
+    agregarActividad();
+  </script>
+</body>
 </html>
